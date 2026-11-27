@@ -8,7 +8,7 @@ COLUMNS = {"Name": "deviceName", "IP": "ip", "Owner": "trust", "Type": "deviceTy
            "Status": "status", "Last updated": "lastUpdated"}
 STATUS_STYLE = {"UPDATED": ("Updated", "#15803d"), "OUTDATED": ("Outdated", "#c2410c"),
                 "SUPPORTED": ("Supported", "#15803d"), "UNSUPPORTED": ("No updates", "#b91c1c"),
-                "UNKNOWN": ("Unknown", "#6b7280")}
+                "CHECKED": ("Checked", "#15803d"), "UNKNOWN": ("Check manually", "#6b7280")}
 OWNER = {"MINE": "Mine", "GUEST": "Guest", "UNKNOWN": "Don't know", None: "New"}
 
 

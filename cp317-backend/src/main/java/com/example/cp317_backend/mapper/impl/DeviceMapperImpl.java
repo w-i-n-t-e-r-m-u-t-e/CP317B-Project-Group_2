@@ -16,7 +16,8 @@ public class DeviceMapperImpl implements DeviceMapper {
                                         dto.Device_Type(),
                                         dto.Trust(),
                                         dto.Mac(),
-                                        dto.Open_Ports());
+                                        dto.Open_Ports(),
+                                        dto.Checked_On());
     }
 
 
@@ -28,7 +29,8 @@ public class DeviceMapperImpl implements DeviceMapper {
                                         dto.Device_Type(),
                                         dto.Trust(),
                                         dto.Mac(),
-                                        dto.Open_Ports());
+                                        dto.Open_Ports(),
+                                        dto.Checked_On());
     }
 
     @Override
@@ -42,6 +44,7 @@ public class DeviceMapperImpl implements DeviceMapper {
                                 device.getTrust(),
                                 device.getMac(),
                                 device.getOpenPorts(),
+                                device.getCheckedOn(),
                                 device.getLastUpdate());
     }
 

@@ -45,6 +45,7 @@ public class DeviceServiceImpl implements DeviceService {
         device.setTrust(request.trust());
         device.setMac(request.mac());
         device.setOpenPorts(request.openPorts());
+        device.setCheckedOn(request.checkedOn());
 
         return deviceRepository.save(device); // also returns task
 
@@ -86,6 +87,9 @@ public class DeviceServiceImpl implements DeviceService {
         }
         if (deviceRequest.openPorts() != null) {
             device.setOpenPorts(deviceRequest.openPorts());
+        }
+        if (deviceRequest.checkedOn() != null) {
+            device.setCheckedOn(deviceRequest.checkedOn());
         }
         device.setLastUpdate(LocalDate.ofInstant(Instant.now(), ZoneId.systemDefault()));
 

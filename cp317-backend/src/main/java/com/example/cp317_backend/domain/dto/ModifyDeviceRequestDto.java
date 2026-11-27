@@ -22,7 +22,9 @@ public record ModifyDeviceRequestDto(
         @Pattern(regexp = "[0-9A-F]{12}", message = "MAC must be 12 hex digits")
         String Mac,
         @Pattern(regexp = "(\\d{1,5}(,\\d{1,5})*)?", message = "Open ports must look like 21,23")
-        String Open_Ports) {
+        String Open_Ports,
+        @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}", message = "Checked date must look like 2026-01-31")
+        String Checked_On) {
 
     private static final String ERROR_MESSAGE_TITLE_LENGTH = "Title must be between 1-25 characters";
     private static final String ERROR_MESSAGE_DEVICE_VERSION_LENGTH = "Device Version must be less than 30 characters";

@@ -14,5 +14,6 @@ public record DeviceDto(UUID id,
                         String trust,
                         String mac,
                         String openPorts,
+                        String checkedOn,
                         LocalDate lastUpdated) {
 }

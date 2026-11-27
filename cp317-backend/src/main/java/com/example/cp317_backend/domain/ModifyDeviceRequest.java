@@ -6,7 +6,8 @@ public record ModifyDeviceRequest(String deviceName,
                                   String deviceType,
                                   String trust,
                                   String mac,
-                                  String openPorts) {
+                                  String openPorts,
+                                  String checkedOn) {
 }
 
 

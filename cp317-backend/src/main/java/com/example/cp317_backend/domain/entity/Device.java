@@ -70,6 +70,9 @@ public class Device {
     @Column(name = "Open_Ports")
     private String openPorts; // risky ports found, e.g. "21,23"; "" if none; null if never checked
 
+    @Column(name = "Checked_On")
+    private String checkedOn; // the day the user last checked this device for updates
+
     @Column(name = "Created", updatable = true, nullable = false)
     private Instant created;
 
@@ -137,6 +140,10 @@ public class Device {
     public String getOpenPorts() {return openPorts;}
 
     public void setOpenPorts(String openPorts) {this.openPorts = openPorts;}
+
+    public String getCheckedOn() {return checkedOn;}
+
+    public void setCheckedOn(String checkedOn) {this.checkedOn = checkedOn;}
 
     public Instant getCreated() {return created;}
 

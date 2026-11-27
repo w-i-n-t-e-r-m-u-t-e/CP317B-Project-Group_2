@@ -1,6 +1,7 @@
 """Find devices on the local network and register the new ones with the backend."""
 import json
 import platform
+import re
 import socket
 import subprocess
 import uuid
@@ -8,6 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from utils.discover import discover, gateway, guess_type, ptr_answers, question
 from utils.ports import open_ports
 from utils.scan6 import find_neighbours, interface, neighbour_macs
 from utils.this_computer import find_entry, my_ip, os_info
@@ -49,44 +51,18 @@ def find_devices():
         return [ip for ip, up in zip(ips, pool.map(ping, ips)) if up]
 
 
-def read_name(data, pos):
-    """Read a DNS name starting at pos; return (name, position after it)."""
-    labels = []
-    end = None
-    for _ in range(64):  # a bad reply could otherwise loop forever
-        length = data[pos]
-        if length >= 0xC0:  # pointer to a name earlier in the packet
-            end = end or pos + 2
-            pos = (length & 0x3F) << 8 | data[pos + 1]
-        elif length:
-            labels.append(data[pos + 1:pos + 1 + length].decode(errors="replace"))
-            pos += 1 + length
-        else:
-            return ".".join(labels), end or pos + 1
-    raise ValueError("bad name")
-
-
 def mdns_name(ip, port=5353):
     """Ask the device itself for its name (Bonjour/mDNS). Returns None if it does not answer."""
     reverse = ".".join(reversed(ip.split("."))) + ".in-addr.arpa"
-    question = b"".join(bytes([len(part)]) + part.encode() for part in reverse.split("."))
-    query = bytes([0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]) + question + bytes([0, 0, 12, 0, 1])  # PTR
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.settimeout(1)
             sock.connect((ip, port))  # only accept replies from that device
-            sock.send(query)
-            data = sock.recv(1500)
-        pos = 12
-        for _ in range(int.from_bytes(data[4:6], "big")):  # skip the echoed question
-            pos = read_name(data, pos)[1] + 4
-        if int.from_bytes(data[6:8], "big"):  # has an answer
-            pos = read_name(data, pos)[1]
-            if data[pos:pos + 2] == bytes([0, 12]):
-                return read_name(data, pos + 10)[0]
-    except (OSError, IndexError, ValueError):
-        pass
-    return None
+            sock.send(question(reverse))
+            answers = ptr_answers(sock.recv(1500))
+    except OSError:
+        return None
+    return answers[0][1] if answers else None
 
 
 def hostname(ip):
@@ -98,6 +74,11 @@ def hostname(ip):
     except OSError:
         name = mdns_name(ip) or ip
     return name.removesuffix(".local")[:25].strip() or ip  # backend limit is 25 characters
+
+
+def is_automatic(name, ip):
+    """True for a name this app made up, which a real name may replace."""
+    return name == ip or bool(re.search(r"\((\.\d{1,3}|:[0-9a-f]{1,4})\)$", name))
 
 
 def save(body, device_id=None):
@@ -145,6 +126,12 @@ def scan():
     with urlopen(API_URL, timeout=3) as response:
         devices = json.load(response)
     found = find_devices()
+    said = {} if ipv6_only() else discover()  # names devices announce about themselves
+    if said:
+        # a sleeping device may ignore the ping but still announce itself
+        prefix = local_ip().rsplit(".", 1)[0] + "."
+        found += [ip for ip in said if ip.startswith(prefix) and ip not in found]
+    router = gateway()
     # filled in by the pings above
     macs = neighbour_macs() if any(":" in ip for ip in found) else mac_table()
     # one address answering for several IPs is a router or hotspot, so it identifies nothing
@@ -154,24 +141,32 @@ def scan():
     own = my_ip()
     entries = {ip: match(devices, ip, macs.get(ip)) for ip in found if ip != own}
     # look up names for new devices, and for saved ones still named after their IP
-    lookup = [ip for ip, entry in entries.items() if not entry or entry["deviceName"] == entry["ip"]]
+    lookup = [ip for ip, entry in entries.items()
+              if ip not in said and (not entry or is_automatic(entry["deviceName"], entry["ip"]))]
     with ThreadPoolExecutor(64) as pool:
         names = dict(zip(lookup, pool.map(hostname, lookup)))
     added = 0
     for ip, entry in entries.items():
         mac = macs.get(ip)
-        name = names.get(ip)
-        if name == ip:  # the device gave no name: show its maker instead
-            name = label(ip, mac)
-            if name == ip and ":" in ip:  # a bare IPv6 address is too long to be a name
-                name = f"Device (:{ip.rsplit(':', 1)[1]})"
-        body = {"Device_Name": name or (entry or {}).get("deviceName"), "IP": ip,
-                "Device_Version": entry["deviceVersion"] if entry else "unknown", "Mac": mac}
+        announced, said_type = said.get(ip, (None, None))
+        renamable = not entry or is_automatic(entry["deviceName"], entry["ip"])
+        name = None  # None keeps the saved name, so a name the user chose is never replaced
+        if renamable:
+            name = (announced or "")[:25].strip() or names.get(ip) or ip
+            if name == ip:  # the device gave no name: show its maker instead
+                name = label(ip, mac)
+                if name == ip and ":" in ip:  # a bare IPv6 address is too long to be a name
+                    name = f"Device (:{ip.rsplit(':', 1)[1]})"
+        kind = entry["deviceType"] if entry else None
+        new_kind = None if kind else guess_type(announced or name or entry["deviceName"], ip, router, said_type)
+        body = {"Device_Name": name or entry["deviceName"], "IP": ip,
+                "Device_Version": entry["deviceVersion"] if entry else "unknown", "Mac": mac, "Device_Type": new_kind}
         try:
             if not entry:
-                save(body)  # a ping cannot tell us the software version
+                save(body)  # a scan cannot tell us the software version
                 added += 1
-            elif name not in (None, entry["deviceName"]) or entry["ip"] != ip or (mac and entry["mac"] != mac):
+            elif (body["Device_Name"] != entry["deviceName"] or entry["ip"] != ip or new_kind
+                  or (mac and entry["mac"] != mac)):
                 save(body, entry["id"])
         except HTTPError:
             continue  # the backend rejected this one; keep saving the others

@@ -2,6 +2,7 @@
 import json
 import traceback
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from PySide6.QtCore import QSettings, Qt, QTimer
@@ -12,6 +13,7 @@ from tabs.device_table import STATUS_STYLE, create_table, fill_table, filter_row
 from tabs.register_dialog import RegisterDialog
 from tabs.versions_dialog import VersionsDialog
 from utils import releases
+from utils.advice import with_check
 from utils.attention import headline
 from utils.scan import API_URL, save, scan
 from utils.version import status_of
@@ -63,9 +65,9 @@ def create_devices_screen():
     details_button = QPushButton("Show all devices")
     details_button.setCheckable(True)
 
-    def change(device, name=None, trust=None):
+    def change(device, name=None, trust=None, checked_on=None):
         body = {"Device_Name": name or device["deviceName"], "IP": device["ip"],
-                "Device_Version": device["deviceVersion"], "Trust": trust}
+                "Device_Version": device["deviceVersion"], "Trust": trust, "Checked_On": checked_on}
         try:
             save(body, device["id"])
         except HTTPError as error:
@@ -88,7 +90,8 @@ def create_devices_screen():
     def show_attention(devices, statuses, latest):
         verdict.setText(headline(devices, statuses))
         # replaces the old cards
-        cards.setWidget(card_list(devices, statuses, latest, lambda device, trust: change(device, trust=trust), rename, edit))
+        cards.setWidget(card_list(devices, statuses, latest, lambda device, trust: change(device, trust=trust), rename, edit,
+                                  lambda device: change(device, checked_on=date.today().isoformat())))
 
     def toggle_details(shown):
         details_button.setText("Back to summary" if shown else "Show all devices")
@@ -132,6 +135,7 @@ def create_devices_screen():
         statuses = [status_of(device["deviceVersion"], latest[device["deviceType"]])
                     if latest.get(device["deviceType"]) else
                     releases.status(device["deviceType"], device["deviceVersion"]) for device in devices]
+        statuses = [with_check(s, device.get("checkedOn")) for s, device in zip(statuses, devices)]
         fetch_releases(types)
         fill_table(table, devices, statuses, edit, delete)
         counts = "   ·   ".join(f"{statuses.count(key)} {label.lower()}" for key, (label, _) in STATUS_STYLE.items())
