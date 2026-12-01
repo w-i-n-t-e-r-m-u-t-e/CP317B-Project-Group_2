@@ -241,3 +241,20 @@ def sync_fleet():
         if entry:
             linked[entry["id"]] = computer
     return linked
+
+
+def fill_types():
+    """Give saved devices a type where their name or address shows it (no network traffic)."""
+    with urlopen(API_URL, timeout=3) as response:
+        devices = json.load(response)
+    router = gateway()
+    for device in devices:
+        if device["deviceType"]:
+            continue
+        kind = guess_type(device["deviceName"], device["ip"], router, None)
+        if kind:
+            try:
+                save({"Device_Name": device["deviceName"], "IP": device["ip"],
+                      "Device_Version": device["deviceVersion"], "Device_Type": kind}, device["id"])
+            except HTTPError:
+                continue

@@ -153,7 +153,7 @@ def guess_type(name, ip, router, said):
     """A device type, only where there is evidence for it."""
     if ip == router:
         return "Router"
-    for word, kind in (("macbook", "macOS"), ("imac", "macOS"), ("mac mini", "macOS"), ("mac-mini", "macOS"),
+    for word, kind in (("macbook", "macOS"), ("routerboard", "Router"), ("imac", "macOS"), ("mac mini", "macOS"), ("mac-mini", "macOS"),
                        ("iphone", "iOS"), ("ipad", "iOS")):
         if word in (name or "").lower():
             return kind

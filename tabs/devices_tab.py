@@ -1,88 +1,198 @@
-"""The main screen: what needs attention first, with the full device table one click away."""
+"""The main screen: one clear verdict, a To do list, and every device one tab away."""
 import json
 import traceback
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                               QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget)
-from tabs.attention_cards import card_list
-from tabs.device_table import STATUS_STYLE, create_table, fill_table, filter_rows
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QDesktopServices
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                               QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea, QStackedWidget,
+                               QVBoxLayout, QWidget)
+from styles.icons import icon
+from tabs.attention_cards import card_list, empty_state
+from tabs.device_tiles import FINE, tile_grid
 from tabs.register_dialog import RegisterDialog
 from tabs.versions_dialog import VersionsDialog
+from tabs.widgets import badge, icon_button
 from utils import releases
-from utils.advice import with_check
-from utils.attention import headline
-from utils.scan import API_URL, save, scan, sync_fleet
+from utils.advice import where_version, with_check
+from utils.attention import attention, headline
+from utils.scan import API_URL, fill_types, save, scan, sync_fleet
 from utils.this_computer import my_ip
 from utils.version import status_of
+
+
+def scroller():
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    return area
+
+
+def stat(icon_name, color, background, caption):
+    """A number with an icon, e.g. "3 to fix". Returns the frame and the number label."""
+    box = QFrame()
+    box.setObjectName("stat")
+    row = QHBoxLayout(box)
+    row.setContentsMargins(14, 10, 18, 10)
+    row.setSpacing(10)
+    row.addWidget(badge(icon_name, color, background, 38))
+    words = QVBoxLayout()
+    words.setSpacing(0)
+    number = QLabel("0")
+    number.setObjectName("number")
+    label = QLabel(caption)
+    label.setObjectName("small")
+    words.addWidget(number)
+    words.addWidget(label)
+    row.addLayout(words)
+    return box, number
 
 
 def create_devices_screen():
     screen = QWidget()
     layout = QVBoxLayout(screen)
-    layout.setContentsMargins(20, 20, 20, 20)
-    layout.setSpacing(12)
-
-    title = QLabel("My network")
-    title.setObjectName("title")
-    scan_button = QPushButton("Scan network")
-    scan_button.setObjectName("primary")
-    scan_button.setToolTip("Only scan networks you have permission to scan.")
-    register_button = QPushButton("Add by hand")
-    toolbar = QHBoxLayout()
-    toolbar.addWidget(title)
-    toolbar.addStretch()
-    # off unless ticked each time, so the app never scans a new network on its own
-    auto_rescan = QCheckBox("Rescan every 15 min")
-    toolbar.addWidget(auto_rescan)
-    toolbar.addWidget(scan_button)
-    toolbar.addWidget(register_button)
-    invite_button = QPushButton("Invite someone")
-    invite_button.setToolTip("Text someone a link so their device reports its own version")
-    toolbar.addWidget(invite_button)
-
-    summary = QLabel()
-    # latest version per device type, typed in by hand and remembered on this computer only
+    layout.setContentsMargins(24, 20, 24, 16)
+    layout.setSpacing(14)
+    # latest versions typed by hand, the last scan time; remembered on this computer only
     settings = QSettings("CP317-Group2", "DeviceManager")
     types = []  # types of the devices currently listed
-    versions_button = QPushButton("Latest versions")
-    summary_row = QHBoxLayout()
-    summary_row.addWidget(summary)
-    summary_row.addStretch()
-    summary_row.addWidget(versions_button)
-    search = QLineEdit()
-    search.setPlaceholderText("Search by name or IP")
-    search.setClearButtonEnabled(True)
+    shown = {"devices": [], "statuses": []}  # what the Devices tab draws from
 
-    table = create_table()
-    status = QLabel()
+    # ---- header: one obvious main action, the rest as labelled icons
+    header = QHBoxLayout()
+    header.setSpacing(10)
+    header.addWidget(badge("wifi", "white", "#2563eb", 40, 11))
+    names = QVBoxLayout()
+    names.setSpacing(0)
+    title = QLabel("My network")
+    title.setObjectName("title")
+    last_scan = QLabel()
+    last_scan.setObjectName("small")
+    names.addWidget(title)
+    names.addWidget(last_scan)
+    header.addLayout(names)
+    header.addStretch()
+    invite_button = icon_button("user-plus", "Invite someone (they share their device's version)")
+    add_button = icon_button("plus", "Add a device by hand")
+    settings_button = icon_button("settings", "Settings")
+    settings_button.setPopupMode(settings_button.ToolButtonPopupMode.InstantPopup)
+    settings_menu = QMenu(settings_button)
+    # off unless ticked each time, so the app never scans a new network on its own
+    auto_rescan = QAction("Rescan every 15 minutes", settings_menu, checkable=True)
+    versions_action = QAction(icon("pencil", size=16), "Set latest versions…", settings_menu)
+    settings_menu.addAction(auto_rescan)
+    settings_menu.addAction(versions_action)
+    settings_button.setMenu(settings_menu)
+    scan_button = QPushButton("Scan network")
+    scan_button.setObjectName("big")
+    scan_button.setIcon(icon("scan", "white", 18))
+    scan_button.setIconSize(QSize(18, 18))
+    scan_button.setCursor(Qt.CursorShape.PointingHandCursor)
+    scan_button.setToolTip("Find the devices on this Wi-Fi. Only scan networks you have permission to scan.")
+    for widget in (invite_button, add_button, settings_button, scan_button):
+        header.addWidget(widget)
 
+    busy = QProgressBar()  # moves while a scan runs, so the wait never looks frozen
+    busy.setObjectName("busy")
+    busy.setRange(0, 0)
+    busy.setFixedHeight(4)
+    busy.setTextVisible(False)
+    busy.hide()
+
+    # ---- summary: the verdict, how close to "all fine", and three numbers
+    hero = QFrame()
+    hero.setObjectName("hero")
+    hero_row = QHBoxLayout(hero)
+    hero_row.setContentsMargins(20, 16, 20, 16)
+    hero_row.setSpacing(14)
+    verdict_column = QVBoxLayout()
+    verdict_column.setSpacing(8)
     verdict = QLabel()
     verdict.setObjectName("verdict")
-    verdict.setWordWrap(True)
-    cards = QScrollArea()
-    cards.setWidgetResizable(True)
-    cards.setFrameShape(QFrame.Shape.NoFrame)
-    details_button = QPushButton("Show all devices")
-    details_button.setCheckable(True)
+    progress = QProgressBar()
+    progress.setFixedHeight(8)
+    progress.setTextVisible(False)
+    progress_text = QLabel()
+    progress_text.setObjectName("sub")
+    verdict_column.addWidget(verdict)
+    verdict_column.addWidget(progress)
+    verdict_column.addWidget(progress_text)
+    hero_row.addLayout(verdict_column, 1)
+    fix_stat, fix_number = stat("alert", "#dc2626", "#fef2f2", "to fix")
+    fine_stat, fine_number = stat("check-circle", "#15803d", "#f0fdf4", "up to date")
+    unknown_stat, unknown_number = stat("help", "#4b5563", "#f3f4f6", "version unknown")
+    for box in (fix_stat, fine_stat, unknown_stat):
+        hero_row.addWidget(box)
 
-    def change(device, name=None, trust=None, checked_on=None):
+    # ---- two familiar tabs instead of a hidden toggle
+    tabs = QFrame()
+    tabs.setObjectName("tabs")
+    tabs_row = QHBoxLayout(tabs)
+    tabs_row.setContentsMargins(4, 4, 4, 4)
+    tabs_row.setSpacing(4)
+    todo_tab = QPushButton("To do")
+    devices_tab = QPushButton("Devices")
+    group = QButtonGroup(screen)
+    for i, (button, name) in enumerate(((todo_tab, "list"), (devices_tab, "grid"))):
+        button.setObjectName("tab")
+        button.setCheckable(True)
+        button.setIcon(icon(name, size=16))
+        button.setIconSize(QSize(16, 16))
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        group.addButton(button, i)
+        tabs_row.addWidget(button)
+    todo_tab.setChecked(True)
+    pages = QStackedWidget()
+    cards = scroller()
+    pages.addWidget(cards)
+    devices_page = QWidget()
+    devices_column = QVBoxLayout(devices_page)
+    devices_column.setContentsMargins(0, 0, 0, 0)
+    devices_column.setSpacing(12)
+    search = QLineEdit()
+    search.setPlaceholderText("Search by name, address or type")
+    search.setClearButtonEnabled(True)
+    search.addAction(icon("search", "#6b7280", 16), QLineEdit.ActionPosition.LeadingPosition)
+    tiles = scroller()
+    devices_column.addWidget(search)
+    devices_column.addWidget(tiles)
+    pages.addWidget(devices_page)
+    group.idClicked.connect(pages.setCurrentIndex)
+
+    # ---- short messages that go away by themselves
+    toast = QLabel()
+    toast.setObjectName("toast")
+    toast.hide()
+    toast_timer = QTimer(screen)
+    toast_timer.setSingleShot(True)
+    toast_timer.timeout.connect(toast.hide)
+
+    def say(text):
+        toast.setText(text)
+        toast.show()
+        toast_timer.start(6000)
+
+    def show_last_scan():
+        when = settings.value("last_scan")
+        last_scan.setText(f"Last scan {datetime.fromisoformat(when):%b %d, %H:%M}" if when else "Not scanned yet")
+
+    # ---- actions
+    def change(device, name=None, trust=None, checked_on=None, version=None):
         body = {"Device_Name": name or device["deviceName"], "IP": device["ip"],
-                "Device_Version": device["deviceVersion"], "Trust": trust, "Checked_On": checked_on}
+                "Device_Version": version or device["deviceVersion"], "Trust": trust, "Checked_On": checked_on}
         try:
             save(body, device["id"])
         except HTTPError as error:
             try:
-                status.setText("Could not save: " + json.load(error)["error"])
+                say("Could not save: " + json.load(error)["error"])
             except (ValueError, KeyError):
-                status.setText("The backend rejected that change.")
+                say("The backend rejected that change.")
             return
         except OSError:
-            status.setText("Could not save that. Is the backend running?")
+            say("Could not save that. Is the backend running?")
             return
         reload()
 
@@ -92,41 +202,59 @@ def create_devices_screen():
         if ok and name.strip():
             change(device, name=name.strip()[:25])
 
-    def show_attention(devices, statuses, latest):
-        verdict.setText(headline(devices, statuses))
-        # replaces the old cards
-        cards.setWidget(card_list(devices, statuses, latest, lambda device, trust: change(device, trust=trust), rename, edit,
-                                  lambda device: change(device, checked_on=date.today().isoformat()),
-                                  lambda url: QDesktopServices.openUrl(QUrl(url))))
-
-    def toggle_details(shown):
-        details_button.setText("Back to summary" if shown else "Show all devices")
-        for widget in (summary, versions_button, search, table):
-            widget.setVisible(shown)
-        cards.setVisible(not shown)
-
-    def apply_search():
-        filter_rows(table, search.text())
-
     def edit(device):
         if RegisterDialog(screen, device).exec():
             reload()
 
     def delete(device):
-        answer = QMessageBox.question(screen, "Delete device", f"Delete {device['deviceName']}?")
+        answer = QMessageBox.question(screen, "Delete device",
+                                      f"Remove {device['deviceName']} from the list? A later scan may add it again.")
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
             urlopen(Request(f"{API_URL}/{device['id']}", method="DELETE"), timeout=3).close()
         except OSError:
-            status.setText("Could not delete. Is the backend running?")
+            say("Could not delete. Is the backend running?")
             return
+        say(f"Removed {device['deviceName']}.")
         reload()
+
+    def draw_tiles():
+        tiles.setWidget(tile_grid(shown["devices"], shown["statuses"], get_version, edit, delete, search.text()))
+
+    def draw_summary(devices, statuses, latest):
+        items = attention(devices, statuses)
+        fine = sum(status in FINE for status in statuses)
+        verdict.setText(headline(devices, statuses))
+        progress.setRange(0, max(len(devices), 1))
+        progress.setValue(fine)
+        progress.setVisible(bool(devices))
+        progress_text.setText(f"{fine} of {len(devices)} {'device is' if len(devices) == 1 else 'devices are'} up to date"
+                              if devices else "Your devices will appear here after a scan.")
+        fix_number.setText(str(len(items)))
+        fine_number.setText(str(fine))
+        unknown_number.setText(str(statuses.count("UNKNOWN")))
+        todo_tab.setText(f"To do  {len(items)}" if items else "To do")
+        devices_tab.setText(f"Devices  {len(devices)}")
+        if devices:
+            empty = empty_state("check-circle", "#15803d", "#f0fdf4", "You're all set",
+                                "Nothing needs your attention right now.")
+        else:
+            start = QPushButton("Scan network")
+            start.setObjectName("big")
+            start.setIcon(icon("scan", "white", 18))
+            start.clicked.connect(run_scan)
+            empty = empty_state("wifi", "#2563eb", "#eff6ff", "Let's see what's on your Wi-Fi",
+                                "Scan to find the devices on this network.", start)
+        cards.setWidget(card_list(devices, statuses, latest, lambda device, trust: change(device, trust=trust),
+                                  rename, edit, lambda device: change(device, checked_on=date.today().isoformat()),
+                                  lambda url: QDesktopServices.openUrl(QUrl(url)), empty))
 
     def reload():
         try:
             # computers enrolled in Fleet report themselves; nothing to type or scan for those
             linked = sync_fleet()
+            fill_types()
         except OSError:
             linked = {}
         try:
@@ -134,11 +262,9 @@ def create_devices_screen():
             with urlopen(API_URL, timeout=3) as response:
                 devices = json.load(response)
         except OSError:
-            table.setRowCount(0)
-            summary.clear()
-            verdict.setText("Can't check your network right now.")
+            verdict.setText("Can't reach your device list")
+            progress_text.setText("The backend is not running. Start the app with run.py.")
             cards.setWidget(QWidget())
-            status.setText("Could not reach the backend. Is it running?")
             return
         for device in devices:
             device["fleet"] = linked.get(device["id"])
@@ -150,12 +276,9 @@ def create_devices_screen():
                     releases.status(device["deviceType"], device["deviceVersion"]) for device in devices]
         statuses = [with_check(s, device.get("checkedOn")) for s, device in zip(statuses, devices)]
         fetch_releases(types)
-        fill_table(table, devices, statuses, edit, delete)
-        counts = "   ·   ".join(f"{statuses.count(key)} {label.lower()}" for key, (label, _) in STATUS_STYLE.items())
-        summary.setText(f"{len(devices)} total   ·   {counts}")
-        apply_search()
-        show_attention(devices, statuses, latest)
-        status.setText("" if devices else "No devices yet. Scan or register one.")
+        shown["devices"], shown["statuses"] = devices, statuses
+        draw_summary(devices, statuses, latest)
+        draw_tiles()
 
     # release data comes from the internet, so fetch it off the window's thread
     loader = ThreadPoolExecutor(1)
@@ -177,27 +300,50 @@ def create_devices_screen():
 
     loading_timer.timeout.connect(releases_ready)
 
-    def invite():
-        who, ok = QInputDialog.getText(screen, "Invite someone", "Who is it for? Only you see this.")
-        if not ok:
-            return
+    def invite(device=None):
+        if device:  # the link fills in this device's row
+            who = device["deviceName"]
+        else:
+            who, ok = QInputDialog.getText(screen, "Invite someone", "Who is it for? Only you see this.")
+            if not ok:
+                return
+        body = {"label": who.strip()[:40], "deviceId": device["id"] if device else None}
         request = Request(API_URL.removesuffix("/devices") + "/invites",
-                          json.dumps({"label": who.strip()[:40]}).encode(), {"Content-Type": "application/json"})
+                          json.dumps(body).encode(), {"Content-Type": "application/json"})
         try:
             with urlopen(request, timeout=3) as response:
                 token = json.load(response)["token"]
             host = my_ip()
         except OSError:
-            status.setText("Could not make an invite. Is the backend running?")
+            say("Could not make an invite. Is the backend running?")
             return
         # ponytail: a link to this computer works on the same Wi-Fi; put the backend online to invite anyone
         link = f"http://{f'[{host}]' if ':' in host else host}:8080/join.html#{token}"
         QApplication.clipboard().setText(link)
         box = QMessageBox(QMessageBox.Icon.Information, "Invite link copied",
-                          f"Text this link to {who.strip() or 'them'}:\n\n{link}\n\n"
+                          f"Text this link to {'the owner of ' if device else ''}{who.strip() or 'them'}:\n\n{link}\n\n"
                           "It works once, for 7 days, on the same Wi-Fi as this computer.", parent=screen)
         box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         box.exec()
+
+    def type_version(device):
+        version, ok = QInputDialog.getText(screen, "Type the version",
+                                           f"Version of {device['deviceName']}\n{where_version(device['deviceType'])}")
+        if ok and version.strip():
+            change(device, version=version.strip()[:30])
+
+    def get_version(device):
+        box = QMessageBox(QMessageBox.Icon.Question, "Get version",
+                          f"The app can't read the version of {device['deviceName']} from the network.\n\n"
+                          "Send its owner a link so the device reports it, or type it in yourself.", parent=screen)
+        link = box.addButton("Send them a link", QMessageBox.ButtonRole.AcceptRole)
+        typed = box.addButton("Type it in", QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        if box.clickedButton() is link:
+            invite(device)
+        elif box.clickedButton() is typed:
+            type_version(device)
 
     def register():
         if RegisterDialog(screen).exec():  # true only after a successful save
@@ -211,30 +357,39 @@ def create_devices_screen():
 
     def run_scan():
         nonlocal job
+        if job is not None and not job.done():
+            return
         scan_button.setEnabled(False)
-        scan_button.setText("Scanning...")
-        status.setText("Scanning... only scan networks you have permission to scan.")
+        scan_button.setText("Scanning…")
+        busy.show()
         job = worker.submit(scan)
         timer.start()
+
+    def finish_scan(message):
+        timer.stop()
+        busy.hide()
+        scan_button.setEnabled(True)
+        scan_button.setText("Scan network")
+        say(message)
 
     def check_scan():
         if not job.done():
             return
-        timer.stop()
-        scan_button.setEnabled(True)
-        scan_button.setText("Scan network")
         try:
             found, added = job.result()
         except OSError:
-            status.setText("Scan failed. Check your network and that the backend is running.")
+            finish_scan("Scan failed. Check your Wi-Fi and that the backend is running.")
             return
-        except Exception as error:  # never leave the screen saying "Scanning..."
+        except Exception as error:  # never leave the screen saying "Scanning…"
             traceback.print_exc()  # keep the details for whoever has to fix it
-            status.setText(f"Scan failed unexpectedly ({type(error).__name__}).")
+            finish_scan(f"Scan failed unexpectedly ({type(error).__name__}).")
             return
+        settings.setValue("last_scan", datetime.now().isoformat(timespec="minutes"))
+        show_last_scan()
         reload()
-        status.setText(f"Scan found {found} devices, added {added} new.")
+        finish_scan(f"Found {found} devices, {added} new." if added else f"Found {found} devices. Nothing new.")
         if added:
+            todo_tab.click()  # new devices wait in To do
             QApplication.alert(screen.window())  # draw attention if the app is in the background
 
     timer.timeout.connect(check_scan)
@@ -246,25 +401,22 @@ def create_devices_screen():
             settings.setValue("latest_by_type", {**latest, **dialog.values()})
             reload()
 
-    versions_button.clicked.connect(edit_versions)
-    search.textChanged.connect(apply_search)
     rescan_timer = QTimer(screen)
     rescan_timer.setInterval(15 * 60 * 1000)
-    rescan_timer.timeout.connect(lambda: run_scan() if scan_button.isEnabled() else None)
+    rescan_timer.timeout.connect(run_scan)
     auto_rescan.toggled.connect(lambda on: rescan_timer.start() if on else rescan_timer.stop())
-    details_button.toggled.connect(toggle_details)
+    versions_action.triggered.connect(edit_versions)
+    search.textChanged.connect(draw_tiles)
     scan_button.clicked.connect(run_scan)
-    register_button.clicked.connect(register)
-    invite_button.clicked.connect(invite)
+    add_button.clicked.connect(register)
+    invite_button.clicked.connect(lambda: invite())
 
-    layout.addLayout(toolbar)
-    layout.addWidget(verdict)
-    layout.addWidget(cards)
-    layout.addWidget(details_button, alignment=Qt.AlignmentFlag.AlignLeft)
-    layout.addLayout(summary_row)
-    layout.addWidget(search)
-    layout.addWidget(table)
-    layout.addWidget(status)
-    toggle_details(False)
+    layout.addLayout(header)
+    layout.addWidget(busy)
+    layout.addWidget(hero)
+    layout.addWidget(tabs, alignment=Qt.AlignmentFlag.AlignLeft)
+    layout.addWidget(pages, 1)
+    layout.addWidget(toast, alignment=Qt.AlignmentFlag.AlignHCenter)
+    show_last_scan()
     reload()
     return screen

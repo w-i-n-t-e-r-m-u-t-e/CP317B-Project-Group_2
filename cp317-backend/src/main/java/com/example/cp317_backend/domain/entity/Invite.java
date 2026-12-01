@@ -20,6 +20,9 @@ public class Invite {
     @Column(name = "Label")
     private String label; // who it was for; only the owner sees it
 
+    @Column(name = "Device_Id")
+    private UUID deviceId; // set when the link is for a device already in the list
+
     @Column(name = "Created_At", nullable = false)
     private Instant createdAt;
 
@@ -35,6 +38,10 @@ public class Invite {
     public String getLabel() {return label;}
 
     public void setLabel(String label) {this.label = label;}
+
+    public UUID getDeviceId() {return deviceId;}
+
+    public void setDeviceId(UUID deviceId) {this.deviceId = deviceId;}
 
     public Instant getCreatedAt() {return createdAt;}
 

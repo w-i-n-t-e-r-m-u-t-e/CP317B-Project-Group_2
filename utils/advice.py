@@ -9,12 +9,23 @@ HOW_TO = {
     "android": "Open Settings and look for Software update.",
     "printer": "Look for Firmware update in the printer's menu or the maker's app.",
 }
+WHERE_VERSION = {
+    "ios": "On the iPhone or iPad: Settings > General > About > iOS Version",
+    "macos": "On the Mac: Apple menu > About This Mac",
+    "android": "On the phone: Settings > About phone > Android version",
+    "windows": "On the PC: Settings > System > About > OS build",
+    "router": "In the router's app or admin page, under Firmware or System",
+}
 ANY = "Open the maker's app or the device's settings and look for an update."
 REMIND_AFTER_DAYS = 90
 
 
 def how_to(kind, ip):
     return HOW_TO.get((kind or "").lower(), ANY).format(ip=ip)
+
+
+def where_version(kind):
+    return WHERE_VERSION.get((kind or "").lower(), "In the device's settings, usually under About")
 
 
 def with_check(status, checked_on, today=None):

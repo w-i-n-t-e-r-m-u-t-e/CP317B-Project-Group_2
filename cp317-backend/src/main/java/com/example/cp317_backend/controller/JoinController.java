@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.UUID;
 
 /** Invite links, consent, and devices reporting their own version. */
 @RestController
@@ -35,7 +36,8 @@ public class JoinController {
     private static final Duration INVITE_LIFETIME = Duration.ofDays(7);
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    public record InviteRequest(@Length(max = 40, message = "Keep the label under 40 characters") String label) {
+    public record InviteRequest(@Length(max = 40, message = "Keep the label under 40 characters") String label,
+                                UUID deviceId) {
     }
 
     public record JoinRequest(
@@ -67,14 +69,18 @@ public class JoinController {
 
     /** Owner only (see AccessGuard): a new one-time link. The secret is shown once and never stored. */
     @PostMapping("/invites")
-    public Map<String, String> invite(@Valid @RequestBody InviteRequest body) {
+    public ResponseEntity<?> invite(@Valid @RequestBody InviteRequest body) {
+        if (body.deviceId() != null && !devices.existsById(body.deviceId())) {
+            return error(HttpStatus.NOT_FOUND, "That device is not in the list any more");
+        }
         String token = newToken();
         Invite invite = new Invite();
         invite.setTokenHash(hash(token));
         invite.setLabel(body.label());
+        invite.setDeviceId(body.deviceId());
         invite.setCreatedAt(Instant.now());
         invites.save(invite);
-        return Map.of("token", token);
+        return ResponseEntity.ok(Map.of("token", token));
     }
 
     @PostMapping("/join")
@@ -92,13 +98,17 @@ public class JoinController {
         // on the same network, take over the entry a scan already made for this address,
         // but never this computer's own entry (the owner trying the link on it)
         boolean sameNetwork = AccessGuard.isDirect(request) && !request.getRemoteAddr().equals(request.getLocalAddr());
-        Device device = !sameNetwork ? null : devices.findAll().stream()
+        // a link made for a device in the list fills in that device, keeping the name the owner knows it by
+        Device tied = invite.getDeviceId() == null ? null : devices.findById(invite.getDeviceId()).orElse(null);
+        Device device = tied != null ? tied : !sameNetwork ? null : devices.findAll().stream()
                 .filter(d -> ip.equals(d.getIp()) && (d.getTokenHash() == null || name.equals(d.getDeviceName())))
                 .findFirst().orElse(null);
         if (device == null) {
             device = new Device(null, ip, name, DeviceStatus.UPDATED, "unknown", Instant.now(), null);
         }
-        device.setDeviceName(name);
+        if (tied == null) {
+            device.setDeviceName(name);
+        }
         device.setIp(ip);
         if (hasText(body.type())) {
             device.setDeviceType(body.type().trim());

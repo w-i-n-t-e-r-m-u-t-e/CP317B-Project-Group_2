@@ -34,7 +34,7 @@ Windows: `.venv\Scripts\python run.py`. If it cannot find Java, set `JAVA_HOME` 
 - **Update status:** macOS, iOS, Windows, Ubuntu and Android are checked against [endoflife.date](https://endoflife.date) (needs internet; only the product name is sent). Windows, Ubuntu and Android can only be shown as supported or not. **Latest versions** overrides this by hand.
 - **This computer:** each scan fills in its type and version automatically and marks it **Mine**.
 - **Names:** devices that describe themselves (UPnP, Bonjour) are shown by that name.
-- **Check manually:** where the app cannot read a version, it says how to check, and **I checked it** records it for 90 days.
+- **Not reporting:** the app cannot read this device's version. Press **Get version** on its row to text the owner a link (their device then fills in that row) or type the version in. Your own such devices get a card saying how to check, and **I checked it** records it for 90 days.
 - **Safety check:** each scan looks for Telnet, FTP, screen sharing and video streams on devices you marked **Mine**. Finding nothing does not prove a device is safe.
 - **Rescan every 15 min:** off until you tick it.
 
