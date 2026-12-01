@@ -49,14 +49,20 @@ fleetctl package --type=pkg --fleet-url=https://localhost:8412 --enroll-secret=S
 ```
 `fleetctl get enroll_secret` shows the secret. Double-click the `.pkg` to enroll a Mac. For other computers, build the package with this computer's network address instead of `localhost`. The preview server is for trying Fleet; use a real Fleet deployment for anything long-lived.
 
-## Invite people (their devices report their own version)
-1. Press **Invite someone**. A one-time link is copied; text it to them.
-2. They open it, read what is shared, and agree.
-   - **Phone or tablet:** they confirm the system and version and tap **Share**. They open the same page again after updating.
-   - **Mac or Linux computer:** they paste one Terminal line. A small helper then reports every hour.
-3. Their device appears as **Mine**, with Updated or Outdated, and a **Last seen** time.
+## Add a device
+Press **+** (Add a device) and pick what you're adding:
+- **This computer:** added straight away, and it reports its own version.
+- **Someone else's computer** or **a phone or tablet:** shows a QR code and a one-time link (copy it or **Send by text**).
+  They open it, see what is shared, and tap **Agree**. The page detects their device:
+  - **Mac:** **Download for Mac**, then open the file. It installs Fleet's agent, which reports updates and security checks by itself. Needs Fleet running on this computer (see above); otherwise they get a Terminal line instead.
+  - **Linux:** one Terminal line for the helper.
+  - **Windows:** not yet; they share their version instead.
+  - **Phone or tablet:** they confirm the version and tap **Share**, and open the page again after updating.
+- **TV, printer or other:** scan the network, or type its details in.
 
-They can stop at any time from the page or with `sh ~/.device-manager/helper.sh uninstall`, which deletes their data.
+They can stop at any time from the page, which deletes their data. The page also shows how to remove the Mac app.
+
+The Mac installer is built for this computer's current address the first time it is needed (about 30 seconds). It is unsigned, so Macs show a warning the first time it is opened.
 
 How it is protected:
 - Only the app on this computer can use the device list. Anyone else can reach only the join page, the helper and their own device's data.

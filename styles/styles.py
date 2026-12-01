@@ -24,6 +24,7 @@ QToolButton#icon {{ padding: 9px; }}
 QToolButton#icon::menu-indicator, QToolButton#more::menu-indicator {{ image: none; width: 0; }}
 QToolButton#more {{ border: none; background: transparent; padding: 4px; }}
 QToolButton#more:hover {{ background: #f3f4f6; }}
+QPushButton#choice {{ text-align: left; padding: 18px 16px; font-size: 15px; font-weight: 600; min-height: 56px; }}
 QPushButton#small {{ padding: 4px 10px; font-size: 12px; }}
 QFrame#tabs {{ background: #e5e7eb; border-radius: 10px; }}
 QPushButton#tab {{ border: none; border-radius: 8px; padding: 8px 18px; color: #4b5563; font-weight: 600; background: transparent; }}

@@ -12,12 +12,17 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import org.hibernate.validator.constraints.Length;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -58,6 +63,9 @@ public class JoinController {
 
     public record Me(String name, String type, String version, Instant lastSeen) {
     }
+
+    // built by the app (utils/installer.py) for this computer's current address
+    private static final Path MAC_INSTALLER = Path.of("public", "downloads", "DeviceManager-mac.pkg");
 
     private final DeviceRepository devices;
     private final InviteRepository invites;
@@ -161,6 +169,29 @@ public class JoinController {
             devices.delete(device);
         }
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/installer/available")
+    public Map<String, Boolean> installerAvailable() {
+        return Map.of("mac", Files.isRegularFile(MAC_INSTALLER));
+    }
+
+    /**
+     * The Mac installer, only for a device that has just agreed (its code comes in a form post, not the address).
+     * It contains the key that lets a computer join this network's Fleet, so it is not handed out to anyone.
+     */
+    @PostMapping(path = "/installer", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<?> installer(@RequestParam("token") String token) {
+        if (holder("Bearer " + token) == null) {
+            return error(HttpStatus.UNAUTHORIZED, "This link has expired. Ask for a new one.");
+        }
+        if (!Files.isRegularFile(MAC_INSTALLER)) {
+            return error(HttpStatus.NOT_FOUND, "The Mac installer is not ready. Ask the person who invited you to try again.");
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"DeviceManager-mac.pkg\"")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(new FileSystemResource(MAC_INSTALLER));
     }
 
     private Device holder(String authorization) {

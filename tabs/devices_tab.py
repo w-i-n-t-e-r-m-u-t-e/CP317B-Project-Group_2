@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, 
                                QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea, QStackedWidget,
                                QVBoxLayout, QWidget)
 from styles.icons import icon
+from tabs.add_device import AddDeviceDialog
 from tabs.attention_cards import card_list, empty_state
 from tabs.device_tiles import FINE, tile_grid
 from tabs.register_dialog import RegisterDialog
@@ -19,7 +20,7 @@ from tabs.widgets import badge, icon_button
 from utils import releases
 from utils.advice import where_version, with_check
 from utils.attention import attention, headline
-from utils.scan import API_URL, fill_types, save, scan, sync_fleet
+from utils.scan import API_URL, fill_types, register_this_computer, save, scan, sync_fleet
 from utils.this_computer import my_ip
 from utils.version import status_of
 
@@ -75,8 +76,7 @@ def create_devices_screen():
     names.addWidget(last_scan)
     header.addLayout(names)
     header.addStretch()
-    invite_button = icon_button("user-plus", "Invite someone (they share their device's version)")
-    add_button = icon_button("plus", "Add a device by hand")
+    add_button = icon_button("plus", "Add a device")
     settings_button = icon_button("settings", "Settings")
     settings_button.setPopupMode(settings_button.ToolButtonPopupMode.InstantPopup)
     settings_menu = QMenu(settings_button)
@@ -92,7 +92,7 @@ def create_devices_screen():
     scan_button.setIconSize(QSize(18, 18))
     scan_button.setCursor(Qt.CursorShape.PointingHandCursor)
     scan_button.setToolTip("Find the devices on this Wi-Fi. Only scan networks you have permission to scan.")
-    for widget in (invite_button, add_button, settings_button, scan_button):
+    for widget in (add_button, settings_button, scan_button):
         header.addWidget(widget)
 
     busy = QProgressBar()  # moves while a scan runs, so the wait never looks frozen
@@ -300,14 +300,9 @@ def create_devices_screen():
 
     loading_timer.timeout.connect(releases_ready)
 
-    def invite(device=None):
-        if device:  # the link fills in this device's row
-            who = device["deviceName"]
-        else:
-            who, ok = QInputDialog.getText(screen, "Invite someone", "Who is it for? Only you see this.")
-            if not ok:
-                return
-        body = {"label": who.strip()[:40], "deviceId": device["id"] if device else None}
+    def make_link(device=None):
+        """A one-time invite link, or None (after saying why)."""
+        body = {"label": device["deviceName"][:40] if device else "Add device", "deviceId": device and device["id"]}
         request = Request(API_URL.removesuffix("/devices") + "/invites",
                           json.dumps(body).encode(), {"Content-Type": "application/json"})
         try:
@@ -316,12 +311,19 @@ def create_devices_screen():
             host = my_ip()
         except OSError:
             say("Could not make an invite. Is the backend running?")
-            return
+            return None
         # ponytail: a link to this computer works on the same Wi-Fi; put the backend online to invite anyone
-        link = f"http://{f'[{host}]' if ':' in host else host}:8080/join.html#{token}"
+        return f"http://{f'[{host}]' if ':' in host else host}:8080/join.html#{token}"
+
+    def invite(device):
+        """For a device already in the list: the link fills in that device."""
+        who = device["deviceName"]
+        link = make_link(device)
+        if not link:
+            return
         QApplication.clipboard().setText(link)
         box = QMessageBox(QMessageBox.Icon.Information, "Invite link copied",
-                          f"Text this link to {'the owner of ' if device else ''}{who.strip() or 'them'}:\n\n{link}\n\n"
+                          f"Text this link to the owner of {who}:\n\n{link}\n\n"
                           "It works once, for 7 days, on the same Wi-Fi as this computer.", parent=screen)
         box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         box.exec()
@@ -344,6 +346,19 @@ def create_devices_screen():
             invite(device)
         elif box.clickedButton() is typed:
             type_version(device)
+
+    def add_this_computer():
+        try:
+            register_this_computer()
+        except OSError:
+            say("Could not add this computer. Is the backend running?")
+            return
+        say("Added this computer.")
+        reload()
+
+    def add_device():
+        AddDeviceDialog(screen, make_link, add_this_computer, run_scan, register).exec()
+        reload()
 
     def register():
         if RegisterDialog(screen).exec():  # true only after a successful save
@@ -408,8 +423,7 @@ def create_devices_screen():
     versions_action.triggered.connect(edit_versions)
     search.textChanged.connect(draw_tiles)
     scan_button.clicked.connect(run_scan)
-    add_button.clicked.connect(register)
-    invite_button.clicked.connect(lambda: invite())
+    add_button.clicked.connect(add_device)
 
     layout.addLayout(header)
     layout.addWidget(busy)

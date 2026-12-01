@@ -22,7 +22,8 @@ import java.util.Set;
 public class AccessGuard extends OncePerRequestFilter {
 
     private static final Set<String> PUBLIC = Set.of(
-            "/join.html", "/helper.sh", "/api/v1/join", "/api/v1/report", "/api/v1/me");
+            "/join.html", "/helper.sh", "/api/v1/join", "/api/v1/report", "/api/v1/me",
+            "/api/v1/installer", "/api/v1/installer/available");
     private static final List<String> FORWARDING = List.of("Forwarded", "X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip");
     private static final Set<String> LOCAL_NAMES = Set.of("localhost", "127.0.0.1", "[::1]", "::1");
 
