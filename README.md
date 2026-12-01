@@ -26,6 +26,12 @@ One command starts the backend and the app, and stops the backend when you close
 ```
 Windows: `.venv\Scripts\python run.py`. If it cannot find Java, set `JAVA_HOME` to your JDK 25 folder. Errors are in `backend.log`.
 
+### Or make it a Mac app
+```bash
+sh make_mac_app.sh
+```
+This makes **Device Manager.app** in your Applications folder, so you can open it from Launchpad, Spotlight or the Dock. It runs this project folder, so run the script again if you move the folder. Errors go to `~/Library/Logs/DeviceManager.log`.
+
 ## Using it
 - The app opens on what needs your attention: new devices ("Is this yours?"), ones you don't recognise, and your outdated ones. **Show all devices** has the full table.
 - **Register device:** add one by hand (name, IPv4 or IPv6 address, version, optional type).
