@@ -45,6 +45,8 @@ public class DeviceMapperImpl implements DeviceMapper {
                                 device.getMac(),
                                 device.getOpenPorts(),
                                 device.getCheckedOn(),
+                                device.getSource(),
+                                device.getLastSeen(),
                                 device.getLastUpdate());
     }
 

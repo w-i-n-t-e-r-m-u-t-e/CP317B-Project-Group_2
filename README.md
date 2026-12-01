@@ -38,6 +38,31 @@ Windows: `.venv\Scripts\python run.py`. If it cannot find Java, set `JAVA_HOME` 
 - **Safety check:** each scan looks for Telnet, FTP, screen sharing and video streams on devices you marked **Mine**. Finding nothing does not prove a device is safe.
 - **Rescan every 15 min:** off until you tick it.
 
+## Fleet: automatic checks on every computer (recommended)
+[Fleet](https://fleetdm.com) is an open-source device manager. Its agent on each computer reports the system version, installed apps with known security flaws, and security checks (firewall, disk encryption and more, in `fleet/policies.yml`). The app reads Fleet and shows problems with plain fixes, so nothing has to be typed in.
+
+Set up once on the computer that runs the app (needs Docker; on a Mac, `brew install colima docker docker-compose && colima start`):
+```bash
+fleetctl preview --no-hosts
+fleetctl apply -f fleet/policies.yml
+fleetctl package --type=pkg --fleet-url=https://localhost:8412 --enroll-secret=SECRET --insecure --fleet-desktop
+```
+`fleetctl get enroll_secret` shows the secret. Double-click the `.pkg` to enroll a Mac. For other computers, build the package with this computer's network address instead of `localhost`. The preview server is for trying Fleet; use a real Fleet deployment for anything long-lived.
+
+## Invite people (their devices report their own version)
+1. Press **Invite someone**. A one-time link is copied; text it to them.
+2. They open it, read what is shared, and agree.
+   - **Phone or tablet:** they confirm the system and version and tap **Share**. They open the same page again after updating.
+   - **Mac or Linux computer:** they paste one Terminal line. A small helper then reports every hour.
+3. Their device appears as **Mine**, with Updated or Outdated, and a **Last seen** time.
+
+They can stop at any time from the page or with `sh ~/.device-manager/helper.sh uninstall`, which deletes their data.
+
+How it is protected:
+- Only the app on this computer can use the device list. Anyone else can reach only the join page, the helper and their own device's data.
+- Links work once and expire after 7 days. Only hashes of links and device codes are stored.
+- On your Wi-Fi the link is plain `http`, so codes travel unencrypted. To invite people elsewhere, the backend has to be put online behind `https`.
+
 ## Checks
 ```bash
 python3 utils/version.py

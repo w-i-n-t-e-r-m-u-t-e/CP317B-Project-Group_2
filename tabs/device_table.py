@@ -1,15 +1,22 @@
 """The table of every device."""
+from datetime import datetime
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QPushButton, QTableWidget,
                                QTableWidgetItem, QWidget)
 
 # column title -> field name in the backend response
 COLUMNS = {"Name": "deviceName", "IP": "ip", "Owner": "trust", "Type": "deviceType", "Version": "deviceVersion",
-           "Status": "status", "Last updated": "lastUpdated"}
+           "Status": "status", "Last seen": "lastSeen"}
 STATUS_STYLE = {"UPDATED": ("Updated", "#15803d"), "OUTDATED": ("Outdated", "#c2410c"),
                 "SUPPORTED": ("Supported", "#15803d"), "UNSUPPORTED": ("No updates", "#b91c1c"),
                 "CHECKED": ("Checked", "#15803d"), "UNKNOWN": ("Check manually", "#6b7280")}
 OWNER = {"MINE": "Mine", "GUEST": "Guest", "UNKNOWN": "Don't know", None: "New"}
+
+
+def shown(key, value):
+    if key == "lastSeen" and value:  # when the device last reported itself, in local time
+        return datetime.fromisoformat(value).astimezone().strftime("%b %d, %H:%M")
+    return value or "—"
 
 
 def create_table():
@@ -44,7 +51,7 @@ def fill_table(table, devices, statuses, on_edit, on_delete):
     table.setRowCount(len(devices))
     for row, device in enumerate(devices):
         for column, key in enumerate(COLUMNS.values()):
-            item = QTableWidgetItem(OWNER[device[key]] if key == "trust" else device[key] or "—")
+            item = QTableWidgetItem(OWNER[device[key]] if key == "trust" else shown(key, device[key]))
             item.setToolTip(item.text())  # long values such as IPv6 addresses get cut off
             if key == "status":
                 text, color = STATUS_STYLE[statuses[row]]

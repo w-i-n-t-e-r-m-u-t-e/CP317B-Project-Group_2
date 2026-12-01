@@ -1,0 +1,74 @@
+# Security checks Fleet runs on every enrolled computer. A check passes when its query returns a row.
+# Load with:  fleetctl apply -f fleet/policies.yml
+apiVersion: v1
+kind: policy
+spec:
+  name: Firewall is on (macOS)
+  platform: darwin
+  query: SELECT 1 FROM alf WHERE global_state >= 1;
+  description: The firewall blocks unwanted incoming connections.
+  resolution: Open System Settings > Network > Firewall and turn it on.
+---
+apiVersion: v1
+kind: policy
+spec:
+  name: Disk is encrypted (macOS)
+  platform: darwin
+  query: SELECT 1 FROM disk_encryption WHERE user_uuid IS NOT '' AND filevault_status = 'on' LIMIT 1;
+  description: FileVault keeps your files unreadable if the Mac is lost or stolen.
+  resolution: Open System Settings > Privacy & Security > FileVault and turn it on.
+---
+apiVersion: v1
+kind: policy
+spec:
+  name: Only trusted apps can open (macOS)
+  platform: darwin
+  query: SELECT 1 FROM gatekeeper WHERE assessments_enabled = 1;
+  description: Gatekeeper stops apps from unknown developers opening without a warning.
+  resolution: Open System Settings > Privacy & Security and choose App Store and identified developers.
+---
+apiVersion: v1
+kind: policy
+spec:
+  name: System Integrity Protection is on (macOS)
+  platform: darwin
+  query: SELECT 1 FROM sip_config WHERE config_flag = 'sip' AND enabled = 1;
+  description: Stops malware from changing protected parts of macOS.
+  resolution: Restart into Recovery, open Terminal and run csrutil enable.
+---
+apiVersion: v1
+kind: policy
+spec:
+  name: Updates are checked automatically (macOS)
+  platform: darwin
+  # not set means the macOS default, which is on; only an explicit 0 turns it off
+  query: SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM plist WHERE path = '/Library/Preferences/com.apple.SoftwareUpdate.plist' AND key = 'AutomaticCheckEnabled' AND value = 0);
+  description: Your Mac looks for security updates by itself.
+  resolution: Open System Settings > General > Software Update > Automatic Updates and turn on checking for updates.
+---
+apiVersion: v1
+kind: policy
+spec:
+  name: Firewall is on (Windows)
+  platform: windows
+  query: SELECT 1 FROM windows_security_center WHERE firewall = 'Good';
+  description: The firewall blocks unwanted incoming connections.
+  resolution: Open Settings > Privacy & security > Windows Security > Firewall & network protection and turn it on.
+---
+apiVersion: v1
+kind: policy
+spec:
+  name: Antivirus is on (Windows)
+  platform: windows
+  query: SELECT 1 FROM windows_security_center WHERE antivirus = 'Good';
+  description: Microsoft Defender or another antivirus is running and up to date.
+  resolution: Open Windows Security > Virus & threat protection and turn real-time protection on.
+---
+apiVersion: v1
+kind: policy
+spec:
+  name: Disk is encrypted (Windows)
+  platform: windows
+  query: SELECT 1 FROM bitlocker_info WHERE drive_letter = 'C:' AND protection_status = 1;
+  description: BitLocker keeps your files unreadable if the PC is lost or stolen.
+  resolution: Search for Manage BitLocker in the Start menu and turn it on for drive C.

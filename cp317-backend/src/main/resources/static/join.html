@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Share your update status</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 30rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.45; color: #1f2937; }
+    h1 { font-size: 1.5rem; }
+    label { display: block; margin: .7rem 0; }
+    input { box-sizing: border-box; width: 100%; font-size: 1rem; padding: .6rem; border: 1px solid #d1d5db; border-radius: 6px; }
+    .tick { display: flex; gap: .5rem; align-items: center; }
+    .tick input { width: auto; }
+    button { font-size: 1rem; padding: .7rem 1rem; border: 0; border-radius: 6px; background: #2563eb; color: white; margin: .3rem .3rem 0 0; }
+    button.plain { background: #e5e7eb; color: #1f2937; }
+    .box { background: #f3f4f6; border-radius: 8px; padding: .8rem 1rem; }
+    code { display: block; word-break: break-all; background: #111827; color: #f9fafb; padding: .7rem; border-radius: 6px; }
+    #status { font-weight: 600; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Share your device's update status</h1>
+
+  <section id="consent" hidden>
+    <p>Someone you know uses Device Manager to help keep the devices at home up to date, and has invited this device.</p>
+    <div class="box">
+      <strong>What is shared</strong>
+      <ul>
+        <li>A name for this device</li>
+        <li>Its system (such as iOS or macOS) and version</li>
+        <li>Its network address and when it last reported</li>
+      </ul>
+      <strong>Not shared:</strong> your files, messages, browsing, location or passwords.
+      You can stop at any time, which deletes this device's data.
+    </div>
+    <label>Device name <input id="name" maxlength="25"></label>
+    <label>System <input id="type" maxlength="30" placeholder="iOS, Android, macOS, Windows"></label>
+    <label>Version <input id="version" maxlength="30" placeholder="for example 26.1"></label>
+    <p id="hint"></p>
+    <label class="tick"><input id="agree" type="checkbox"> I agree to share the information above.</label>
+    <button id="phone">Share from this device</button>
+    <button id="computer" class="plain">Install the helper on a Mac or Linux computer</button>
+  </section>
+
+  <section id="shared" hidden>
+    <div class="box"><strong>You are sharing</strong><p id="summary"></p></div>
+    <label>Updated it? Enter the new version <input id="newVersion" maxlength="30"></label>
+    <button id="again">Report this version</button>
+    <button id="stop" class="plain">Stop sharing and delete my data</button>
+  </section>
+
+  <section id="helper" hidden>
+    <p>On the computer you are sharing, open <strong>Terminal</strong>, paste this line and press Return:</p>
+    <code id="command"></code>
+    <p>It reports the system version now and then every hour, as long as you are signed in.
+      You can <a href="/helper.sh">read the helper first</a>.</p>
+    <p>To stop and delete your data later, run:</p>
+    <code>sh ~/.device-manager/helper.sh uninstall</code>
+    <p>This code works only once. Windows is not supported yet.</p>
+  </section>
+
+  <p id="status" role="status"></p>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const say = text => { $('status').textContent = text; };
+    const invite = location.hash.slice(1);
+    const KEY = 'device-manager-token';
+
+    async function api(method, path, body, token) {
+      const headers = {'Content-Type': 'application/json'};
+      if (token) headers.Authorization = 'Bearer ' + token;
+      const response = await fetch(path, {method, headers, body: body ? JSON.stringify(body) : undefined});
+      if (!response.ok) {
+        let message = 'Something went wrong (' + response.status + ').';
+        try { message = (await response.json()).error || message; } catch (error) { /* keep the default */ }
+        const failure = new Error(message);
+        failure.status = response.status;
+        throw failure;
+      }
+      return response.status === 204 ? null : response.json();
+    }
+
+    // a guess to save typing; the person checks it before agreeing
+    async function detect() {
+      const hints = navigator.userAgentData;
+      if (hints && hints.getHighEntropyValues) {
+        try {
+          const found = await hints.getHighEntropyValues(['platform', 'platformVersion', 'model']);
+          if (found.platform === 'Android') {
+            return {type: 'Android', version: found.platformVersion, name: found.model || 'Android phone'};
+          }
+        } catch (error) { /* fall back to the user agent */ }
+      }
+      const agent = navigator.userAgent;
+      const apple = agent.match(/(iPhone|iPad)[^)]* OS (\d+)_(\d+)(?:_(\d+))?/);
+      if (apple) return {type: 'iOS', version: apple.slice(2).filter(Boolean).join('.'), name: apple[1]};
+      const android = agent.match(/Android (\d+(?:\.\d+)*)/);
+      if (android) return {type: 'Android', version: android[1], name: 'Android phone'};
+      return {type: '', version: '', name: ''};
+    }
+
+    function hint(type) {
+      const where = {
+        iOS: 'Settings > General > About > iOS Version',
+        Android: 'Settings > About phone > Android version',
+      }[type] || 'the About section of the device settings';
+      return 'We guessed these. Please check them in ' + where + ' and correct them if needed.';
+    }
+
+    async function showForm() {
+      $('consent').hidden = false;
+      const guess = await detect();
+      $('name').value = guess.name;
+      $('type').value = guess.type;
+      $('version').value = guess.version;
+      $('hint').textContent = hint(guess.type);
+    }
+
+    async function showShared() {
+      try {
+        const me = await api('GET', '/api/v1/me', null, localStorage.getItem(KEY));
+        $('consent').hidden = true;
+        $('shared').hidden = false;
+        $('summary').textContent = me.name + ': ' + (me.type || 'unknown system') + ' ' + me.version +
+          ', last reported ' + new Date(me.lastSeen).toLocaleString();
+        $('newVersion').value = me.version;
+      } catch (error) {
+        if (error.status === 401) {  // removed by the owner, or already stopped
+          localStorage.removeItem(KEY);
+          $('shared').hidden = true;
+          say('This device is not shared any more.');
+        } else {
+          say(error.message);
+        }
+      }
+    }
+
+    async function join(kind) {
+      if (!$('agree').checked) return say('Tick the box to agree first.');
+      if (kind === 'phone' && !$('version').value.trim()) return say('Enter the version first.');
+      // a desktop browser hides the real system version, so the helper reports it instead
+      const details = kind === 'phone' ? {type: $('type').value, version: $('version').value} : {};
+      try {
+        const {token} = await api('POST', '/api/v1/join',
+          {invite, kind, consent: true, name: $('name').value, ...details});
+        history.replaceState(null, '', location.pathname);  // the link is used up
+        say('');
+        if (kind === 'phone') {
+          localStorage.setItem(KEY, token);
+          return showShared();
+        }
+        $('consent').hidden = true;
+        $('helper').hidden = false;
+        $('command').textContent = 'curl -fsSLgO ' + location.origin + '/helper.sh && sh helper.sh install ' +
+          token + ' ' + location.origin;
+      } catch (error) {
+        say(error.message);
+      }
+    }
+
+    $('phone').onclick = () => join('phone');
+    $('computer').onclick = () => join('computer');
+    $('again').onclick = async () => {
+      try {
+        await api('POST', '/api/v1/report', {version: $('newVersion').value}, localStorage.getItem(KEY));
+        say('Reported. Thank you.');
+        showShared();
+      } catch (error) { say(error.message); }
+    };
+    $('stop').onclick = async () => {
+      try {
+        await api('DELETE', '/api/v1/me', null, localStorage.getItem(KEY));
+        localStorage.removeItem(KEY);
+        $('shared').hidden = true;
+        say('Stopped. This device\'s data was deleted.');
+      } catch (error) { say(error.message); }
+    };
+
+    if (localStorage.getItem(KEY)) showShared();
+    else if (invite) showForm();
+    else say('This link is incomplete. Ask the person who sent it for a new one.');
+  </script>
+</body>
+</html>

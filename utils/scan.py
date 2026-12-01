@@ -9,6 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from utils.fleet import computers
 from utils.discover import discover, gateway, guess_type, ptr_answers, question
 from utils.ports import open_ports
 from utils.scan6 import find_neighbours, interface, neighbour_macs
@@ -195,3 +196,48 @@ def check_safety(found):
                       "Open_Ports": ports}, device["id"])
             except HTTPError:
                 continue
+
+
+def fleet_entry(devices, computer):
+    """The saved entry for a Fleet computer: same hardware address, otherwise whatever is at its IP now.
+
+    Fleet's IP is current, and a computer can use a different (private) hardware address on Wi-Fi.
+    """
+    return (next((d for d in devices if computer["mac"] and d["mac"] == computer["mac"]), None)
+            or next((d for d in devices if computer["ip"] and d["ip"] == computer["ip"]), None))
+
+
+def sync_fleet():
+    """Copy what Fleet knows into the device list. Returns {device id: Fleet summary}."""
+    found = computers()
+    if not found:
+        return {}
+    with urlopen(API_URL, timeout=3) as response:
+        devices = json.load(response)
+    for computer in found:
+        entry = fleet_entry(devices, computer)
+        ip = computer["ip"] or (entry or {}).get("ip")
+        if not ip:
+            continue
+        keep_name = entry and not is_automatic(entry["deviceName"], entry["ip"])  # a name the user chose
+        body = {"Device_Name": entry["deviceName"] if keep_name else computer["name"], "IP": ip,
+                "Device_Version": computer["version"], "Device_Type": computer["type"],
+                "Mac": (entry or {}).get("mac") or computer["mac"],  # computers have several addresses; keep the saved one
+                "Trust": None if entry and entry["trust"] else "MINE"}
+        try:
+            if not entry:
+                save(body)
+            elif (body["Device_Name"], ip, computer["version"], computer["type"]) != (
+                    entry["deviceName"], entry["ip"], entry["deviceVersion"], entry["deviceType"]) \
+                    or not entry["mac"] or body["Trust"]:
+                save(body, entry["id"])
+        except HTTPError:
+            continue  # the backend rejected this one; keep the others
+    with urlopen(API_URL, timeout=3) as response:
+        devices = json.load(response)
+    linked = {}
+    for computer in found:
+        entry = fleet_entry(devices, computer)
+        if entry:
+            linked[entry["id"]] = computer
+    return linked

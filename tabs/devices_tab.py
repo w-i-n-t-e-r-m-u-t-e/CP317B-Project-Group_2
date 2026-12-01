@@ -5,7 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 from tabs.attention_cards import card_list
@@ -15,7 +16,8 @@ from tabs.versions_dialog import VersionsDialog
 from utils import releases
 from utils.advice import with_check
 from utils.attention import headline
-from utils.scan import API_URL, save, scan
+from utils.scan import API_URL, save, scan, sync_fleet
+from utils.this_computer import my_ip
 from utils.version import status_of
 
 
@@ -39,6 +41,9 @@ def create_devices_screen():
     toolbar.addWidget(auto_rescan)
     toolbar.addWidget(scan_button)
     toolbar.addWidget(register_button)
+    invite_button = QPushButton("Invite someone")
+    invite_button.setToolTip("Text someone a link so their device reports its own version")
+    toolbar.addWidget(invite_button)
 
     summary = QLabel()
     # latest version per device type, typed in by hand and remembered on this computer only
@@ -91,7 +96,8 @@ def create_devices_screen():
         verdict.setText(headline(devices, statuses))
         # replaces the old cards
         cards.setWidget(card_list(devices, statuses, latest, lambda device, trust: change(device, trust=trust), rename, edit,
-                                  lambda device: change(device, checked_on=date.today().isoformat())))
+                                  lambda device: change(device, checked_on=date.today().isoformat()),
+                                  lambda url: QDesktopServices.openUrl(QUrl(url))))
 
     def toggle_details(shown):
         details_button.setText("Back to summary" if shown else "Show all devices")
@@ -119,6 +125,11 @@ def create_devices_screen():
 
     def reload():
         try:
+            # computers enrolled in Fleet report themselves; nothing to type or scan for those
+            linked = sync_fleet()
+        except OSError:
+            linked = {}
+        try:
             # ponytail: blocks the UI up to 3s; use a thread if the backend gets slow
             with urlopen(API_URL, timeout=3) as response:
                 devices = json.load(response)
@@ -129,6 +140,8 @@ def create_devices_screen():
             cards.setWidget(QWidget())
             status.setText("Could not reach the backend. Is it running?")
             return
+        for device in devices:
+            device["fleet"] = linked.get(device["id"])
         latest = settings.value("latest_by_type", {}) or {}
         types[:] = sorted({device["deviceType"] for device in devices if device["deviceType"]})
         # a version typed under "Latest versions" wins; otherwise use the published release data
@@ -163,6 +176,28 @@ def create_devices_screen():
             reload()
 
     loading_timer.timeout.connect(releases_ready)
+
+    def invite():
+        who, ok = QInputDialog.getText(screen, "Invite someone", "Who is it for? Only you see this.")
+        if not ok:
+            return
+        request = Request(API_URL.removesuffix("/devices") + "/invites",
+                          json.dumps({"label": who.strip()[:40]}).encode(), {"Content-Type": "application/json"})
+        try:
+            with urlopen(request, timeout=3) as response:
+                token = json.load(response)["token"]
+            host = my_ip()
+        except OSError:
+            status.setText("Could not make an invite. Is the backend running?")
+            return
+        # ponytail: a link to this computer works on the same Wi-Fi; put the backend online to invite anyone
+        link = f"http://{f'[{host}]' if ':' in host else host}:8080/join.html#{token}"
+        QApplication.clipboard().setText(link)
+        box = QMessageBox(QMessageBox.Icon.Information, "Invite link copied",
+                          f"Text this link to {who.strip() or 'them'}:\n\n{link}\n\n"
+                          "It works once, for 7 days, on the same Wi-Fi as this computer.", parent=screen)
+        box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        box.exec()
 
     def register():
         if RegisterDialog(screen).exec():  # true only after a successful save
@@ -220,6 +255,7 @@ def create_devices_screen():
     details_button.toggled.connect(toggle_details)
     scan_button.clicked.connect(run_scan)
     register_button.clicked.connect(register)
+    invite_button.clicked.connect(invite)
 
     layout.addLayout(toolbar)
     layout.addWidget(verdict)

@@ -2,7 +2,7 @@ package com.devtiro.task.domain.dto;
 
 import java.net.Inet6Address;
 
-final class IpAddress {
+public final class IpAddress {
 
     private static final String IPV4 = "((25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1?\\d?\\d)";
 
@@ -10,7 +10,7 @@ final class IpAddress {
     }
 
     /** True for an IPv4 or IPv6 address. */
-    static boolean isValid(String ip) {
+    public static boolean isValid(String ip) {
         if (ip.matches(IPV4)) {
             return true;
         }

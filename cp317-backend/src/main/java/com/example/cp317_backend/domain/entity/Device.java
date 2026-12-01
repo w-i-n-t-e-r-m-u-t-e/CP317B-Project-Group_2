@@ -73,6 +73,18 @@ public class Device {
     @Column(name = "Checked_On")
     private String checkedOn; // the day the user last checked this device for updates
 
+    @Column(name = "Source")
+    private String source; // "phone" or "computer" when the device joined through an invite
+
+    @Column(name = "Token_Hash")
+    private String tokenHash; // hash of the secret the device reports with; never sent out
+
+    @Column(name = "Consented_At")
+    private Instant consentedAt;
+
+    @Column(name = "Last_Seen")
+    private Instant lastSeen; // when the device last reported itself
+
     @Column(name = "Created", updatable = true, nullable = false)
     private Instant created;
 
@@ -144,6 +156,22 @@ public class Device {
     public String getCheckedOn() {return checkedOn;}
 
     public void setCheckedOn(String checkedOn) {this.checkedOn = checkedOn;}
+
+    public String getSource() {return source;}
+
+    public void setSource(String source) {this.source = source;}
+
+    public String getTokenHash() {return tokenHash;}
+
+    public void setTokenHash(String tokenHash) {this.tokenHash = tokenHash;}
+
+    public Instant getConsentedAt() {return consentedAt;}
+
+    public void setConsentedAt(Instant consentedAt) {this.consentedAt = consentedAt;}
+
+    public Instant getLastSeen() {return lastSeen;}
+
+    public void setLastSeen(Instant lastSeen) {this.lastSeen = lastSeen;}
 
     public Instant getCreated() {return created;}
 
