@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add your device</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #f4f6fa; color: #111827; line-height: 1.45; }
+    main { max-width: 30rem; margin: 0 auto; padding: 1.5rem 1.1rem 3rem; }
+    .brand { display: flex; align-items: center; gap: .6rem; font-weight: 700; }
+    .logo { width: 2.2rem; height: 2.2rem; border-radius: .6rem; background: #2563eb; display: grid; place-items: center; }
+    .steps { display: flex; gap: .4rem; margin: 1.4rem 0 1rem; list-style: none; padding: 0; }
+    .steps li { flex: 1; height: .35rem; border-radius: 1rem; background: #e5e7eb; }
+    .steps li.on { background: #2563eb; }
+    .card { background: white; border: 1px solid #e5e7eb; border-radius: 1rem; padding: 1.3rem; }
+    h1 { font-size: 1.45rem; margin: 0 0 .4rem; }
+    p { margin: .4rem 0; }
+    .muted { color: #6b7280; font-size: .92rem; }
+    ul { list-style: none; padding: 0; margin: .6rem 0; }
+    li.yes::before { content: "✓"; color: #15803d; font-weight: 700; margin-right: .5rem; }
+    li.no::before { content: "✕"; color: #9ca3af; font-weight: 700; margin-right: .5rem; }
+    label { display: block; margin: .9rem 0 .3rem; font-weight: 600; font-size: .92rem; }
+    input { width: 100%; font-size: 1rem; padding: .75rem; border: 1px solid #d1d5db; border-radius: .6rem; }
+    button, .button { display: block; width: 100%; font-size: 1.05rem; font-weight: 600; padding: .9rem; margin-top: 1rem;
+      border: 0; border-radius: .7rem; background: #2563eb; color: white; text-align: center; cursor: pointer; }
+    button.plain { background: #eef2f7; color: #111827; }
+    ol.how { padding-left: 1.2rem; }
+    ol.how li { margin: .35rem 0; }
+    code { display: block; word-break: break-all; background: #111827; color: #f9fafb; padding: .7rem; border-radius: .6rem; font-size: .85rem; }
+    .big { font-size: 3rem; text-align: center; }
+    #status { margin-top: .9rem; font-weight: 600; color: #b91c1c; min-height: 1.2rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand"><div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/></svg></div>Device Manager</div>
+  <ol class="steps" aria-label="Progress"><li id="dot1"></li><li id="dot2"></li><li id="dot3"></li></ol>
+
+  <!-- step 1: who and what -->
+  <section id="agree" class="card" hidden>
+    <h1>Add this device</h1>
+    <p>Someone you know invited this device, so they can see whether it's up to date and protected.</p>
+    <ul>
+      <li class="yes">Device name, system and version</li>
+      <li class="yes">Whether its protection is on</li>
+      <li class="no">Never your files, messages, browsing or passwords</li>
+    </ul>
+    <label for="name">Name this device</label>
+    <input id="name" maxlength="25" autocomplete="off">
+    <button id="agreeButton">Agree and continue</button>
+    <p class="muted">You can stop sharing at any time.</p>
+  </section>
+
+  <!-- step 2, phone or tablet: confirm the version -->
+  <section id="phone" class="card" hidden>
+    <h1>Check your version</h1>
+    <p class="muted" id="where"></p>
+    <label for="type">System</label>
+    <input id="type" maxlength="30" placeholder="iOS or Android">
+    <label for="version">Version</label>
+    <input id="version" maxlength="30" placeholder="for example 26.1">
+    <button id="share">Share</button>
+  </section>
+
+  <!-- step 2, Mac: download and install -->
+  <section id="mac" class="card" hidden>
+    <h1>Install on your Mac</h1>
+    <form id="download" method="post" action="/api/v1/installer">
+      <input type="hidden" name="token" id="downloadToken">
+      <button type="submit">Download for Mac</button>
+    </form>
+    <ol class="how">
+      <li>Open the file you downloaded and follow the steps.</li>
+      <li>If your Mac says it can't check the app, open <b>System Settings › Privacy &amp; Security</b> and click <b>Open Anyway</b>.</li>
+    </ol>
+    <button id="installed" class="plain">I've installed it</button>
+  </section>
+
+  <!-- step 2, Linux, or Mac when the installer isn't ready -->
+  <section id="terminal" class="card" hidden>
+    <h1>Connect this computer</h1>
+    <p>Open <b>Terminal</b>, paste this line and press Return:</p>
+    <code id="command"></code>
+    <p class="muted">It reports the system version now and every hour. <a href="/helper.sh">Read it first</a>.</p>
+    <button id="ranIt" class="plain">Done</button>
+  </section>
+
+  <!-- step 2, Windows: no app yet -->
+  <section id="windows" class="card" hidden>
+    <h1>Windows app coming soon</h1>
+    <p>For now, share your Windows version instead. Find it in <b>Settings › System › About</b>.</p>
+    <button id="useVersion">Share my version</button>
+  </section>
+
+  <!-- step 3 -->
+  <section id="done" class="card" hidden>
+    <div class="big">✅</div>
+    <h1 style="text-align:center">You're connected</h1>
+    <p id="doneText" class="muted" style="text-align:center"></p>
+    <div id="update" hidden>
+      <label for="newVersion">Updated your device? Enter the new version</label>
+      <input id="newVersion" maxlength="30">
+      <button id="again" class="plain">Report new version</button>
+    </div>
+    <button id="stop" class="plain">Stop sharing and delete my data</button>
+    <p id="uninstall" class="muted" hidden>To remove the Mac app too, run this in Terminal:
+      <code>sudo launchctl bootout system/com.fleetdm.orbit; sudo rm -rf /opt/orbit /Library/LaunchDaemons/com.fleetdm.orbit.plist; sudo pkgutil --forget com.fleetdm.orbit.base.pkg</code></p>
+  </section>
+
+  <p id="status" role="status"></p>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const say = text => { $('status').textContent = text; };
+  const invite = location.hash.slice(1);
+  const KEY = 'device-manager-token';
+  let kind = 'phone', guess = {};
+
+  function show(section, step) {
+    for (const id of ['agree', 'phone', 'mac', 'terminal', 'windows', 'done']) $(id).hidden = id !== section;
+    [1, 2, 3].forEach(n => $('dot' + n).classList.toggle('on', n <= step));
+    say('');
+  }
+
+  async function api(method, path, body, token) {
+    const headers = {'Content-Type': 'application/json'};
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const response = await fetch(path, {method, headers, body: body ? JSON.stringify(body) : undefined});
+    if (!response.ok) {
+      let message = 'Something went wrong (' + response.status + ').';
+      try { message = (await response.json()).error || message; } catch (error) { /* keep the default */ }
+      const failure = new Error(message);
+      failure.status = response.status;
+      throw failure;
+    }
+    return response.status === 204 ? null : response.json();
+  }
+
+  // works out what this device is, so people never have to choose
+  async function detect() {
+    const agent = navigator.userAgent;
+    const touch = navigator.maxTouchPoints > 1;
+    const hints = navigator.userAgentData;
+    if (hints && hints.getHighEntropyValues) {
+      try {
+        const found = await hints.getHighEntropyValues(['platform', 'platformVersion', 'model']);
+        if (found.platform === 'Android') return {kind: 'phone', type: 'Android', version: found.platformVersion, name: found.model || 'Android phone'};
+      } catch (error) { /* fall back to the user agent */ }
+    }
+    const apple = agent.match(/(iPhone|iPad)[^)]* OS (\d+)_(\d+)(?:_(\d+))?/);
+    if (apple) return {kind: 'phone', type: 'iOS', version: apple.slice(2).filter(Boolean).join('.'), name: apple[1]};
+    if (/Macintosh/.test(agent) && touch) return {kind: 'phone', type: 'iOS', version: '', name: 'iPad'};
+    const android = agent.match(/Android (\d+(?:\.\d+)*)/);
+    if (android) return {kind: 'phone', type: 'Android', version: android[1], name: 'Android phone'};
+    if (/Macintosh/.test(agent)) return {kind: 'mac', name: 'Mac'};
+    if (/Windows/.test(agent)) return {kind: 'windows', type: 'Windows', name: 'Windows PC'};
+    if (/Linux/.test(agent)) return {kind: 'linux', name: 'Linux computer'};
+    return {kind: 'phone', type: '', version: '', name: ''};
+  }
+
+  function where(type) {
+    return {iOS: 'Settings › General › About › iOS Version', Android: 'Settings › About phone › Android version',
+            Windows: 'Settings › System › About › OS build'}[type] || 'the About section of the device settings';
+  }
+
+  function showPhone() {
+    kind = 'phone';
+    $('type').value = guess.type || '';
+    $('version').value = guess.version || '';
+    $('where').textContent = 'We filled these in. Please check them in ' + where(guess.type) + '.';
+    show('phone', 2);
+  }
+
+  async function showDone(computer) {
+    show('done', 3);
+    $('uninstall').hidden = !computer;
+    $('update').hidden = computer;
+    $('doneText').textContent = computer
+      ? 'This computer reports by itself from now on. You can close this page.'
+      : 'Open this page again after you update, so the new version is shared.';
+    if (!computer) {
+      try {
+        const me = await api('GET', '/api/v1/me', null, localStorage.getItem(KEY));
+        $('newVersion').value = me.version;
+      } catch (error) { if (error.status === 401) { localStorage.removeItem(KEY); say('This device is not shared any more.'); } }
+    }
+  }
+
+  async function join(details) {
+    const {token} = await api('POST', '/api/v1/join', {invite, consent: true, name: $('name').value, ...details});
+    history.replaceState(null, '', location.pathname);  // the link is used up
+    localStorage.setItem(KEY, token);
+    return token;
+  }
+
+  $('agreeButton').onclick = async () => {
+    if (!$('name').value.trim()) return say('Give this device a name first.');
+    if (guess.kind === 'phone') return showPhone();
+    if (guess.kind === 'windows') return show('windows', 2);
+    try {
+      // a computer's details come from the app it installs, not the browser
+      const token = await join({kind: 'computer'});
+      const {mac} = await api('GET', '/api/v1/installer/available');
+      if (guess.kind === 'mac' && mac) {
+        $('downloadToken').value = token;
+        return show('mac', 2);
+      }
+      $('command').textContent = 'curl -fsSLgO ' + location.origin + '/helper.sh && sh helper.sh install ' + token + ' ' + location.origin;
+      show('terminal', 2);
+    } catch (error) { say(error.message); }
+  };
+  $('useVersion').onclick = showPhone;
+  $('share').onclick = async () => {
+    if (!$('version').value.trim()) return say('Enter the version first.');
+    try {
+      if (localStorage.getItem(KEY) && !invite) await api('POST', '/api/v1/report', {type: $('type').value, version: $('version').value}, localStorage.getItem(KEY));
+      else await join({kind: 'phone', type: $('type').value, version: $('version').value});
+      showDone(false);
+    } catch (error) { say(error.message); }
+  };
+  $('installed').onclick = () => showDone(true);
+  $('ranIt').onclick = () => showDone(true);
+  $('again').onclick = async () => {
+    try {
+      await api('POST', '/api/v1/report', {version: $('newVersion').value}, localStorage.getItem(KEY));
+      say('');
+      $('doneText').textContent = 'Thanks, your new version is shared.';
+    } catch (error) { say(error.message); }
+  };
+  $('stop').onclick = async () => {
+    try {
+      await api('DELETE', '/api/v1/me', null, localStorage.getItem(KEY));
+      localStorage.removeItem(KEY);
+      $('doneText').textContent = 'Stopped. This device\'s data was deleted.';
+      $('update').hidden = true;
+      $('stop').hidden = true;
+    } catch (error) { say(error.message); }
+  };
+
+  (async () => {
+    guess = await detect();
+    $('name').value = guess.name || '';
+    if (invite) return show('agree', 1);
+    if (localStorage.getItem(KEY)) return showDone(guess.kind !== 'phone');
+    show('agree', 1);
+    $('agree').hidden = true;
+    say('This link is incomplete. Ask the person who sent it for a new one.');
+  })();
+</script>
+</body>
+</html>

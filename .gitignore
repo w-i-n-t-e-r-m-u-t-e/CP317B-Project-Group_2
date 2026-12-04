@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+cp317-backend/data/
+backend.log
+cp317-backend/public/
