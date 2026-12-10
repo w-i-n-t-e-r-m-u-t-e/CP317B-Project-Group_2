@@ -4,7 +4,7 @@ from styles.styles import APP_STYLE
 
 def build_window():
     window = QWidget()
-    window.setWindowTitle("System Security & Update Manager")
+    window.setWindowTitle("PorchLight")
 
     layout = QVBoxLayout(window)
     layout.setContentsMargins(0, 0, 0, 0)

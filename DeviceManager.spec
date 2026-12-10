@@ -5,7 +5,7 @@ a = Analysis(
     ['main/main.py'],
     pathex=[],
     binaries=[],
-    datas=[('utils/oui.csv', 'utils')],
+    datas=[('utils/oui.csv', 'utils'), ('cp317-backend/target/cp317-backend-0.0.1-SNAPSHOT.jar', 'backend'), ('cp317-backend/jre', 'backend/jre')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
