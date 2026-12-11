@@ -18,11 +18,16 @@ Windows:
 py -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 ```
-
 ## Run
+if on windows double click on PorchLight.exe in the dist\PorchLight\ folder.
+
+if you want to run the app from somewhere else on you device copy the PorchLight containing the _internals folder and exe file to where you want to store the app. 
+
+### if exe doesn't work Run
 One command starts the backend and the app, and stops the backend when you close the window.
+make sure you are in the right folder for run.py before running the next cmd 'cd \CP317_project\CP317B-Project-Group_2'
 ```bash
-.venv/bin/python run.py
+.venv/bin/python.exe run.py
 ```
 Windows: `.venv\Scripts\python run.py`. If it cannot find Java, set `JAVA_HOME` to your JDK 25 folder. Errors are in `backend.log`.
 
