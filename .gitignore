@@ -3,5 +3,6 @@ __pycache__/
 *.pyc
 .DS_Store
 cp317-backend/data/
+cp317-backend/jre27/
 backend.log
 cp317-backend/public/

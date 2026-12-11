@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtWidgets import QApplication
-from build_window import build_window
+from main.build_window import build_window
 
 def main():
     app = QApplication(sys.argv)

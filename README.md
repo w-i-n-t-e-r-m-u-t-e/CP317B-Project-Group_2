@@ -4,8 +4,8 @@ CP317 B Group Project.
 **System Security & Update Manager:** a desktop app (Python, PySide6) and a REST API (Java, Spring Boot) that list the devices on a network and flag outdated ones.
 
 ## You need
-- Java (JDK) 25
-- Python 3.10 or newer
+- For source development/builds: JDK 25 or newer and Python 3.10 or newer.
+- The packaged Windows app includes its Java runtime and does not require a separate Python or Java installation.
 
 ## Set up once
 macOS / Linux:
@@ -19,17 +19,24 @@ py -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 ```
 ## Run
-if on windows double click on PorchLight.exe in the dist\PorchLight\ folder.
+On Windows, double-click `dist\PorchLight\PorchLight.exe`. Copy the entire `dist\PorchLight` folder when moving or sharing the app; it contains the bundled backend and Java runtime. The packaged app stores its database and backend log under `%LOCALAPPDATA%\PorchLight`.
 
-if you want to run the app from somewhere else on you device copy the PorchLight containing the _internals folder and exe file to where you want to store the app. 
-
-### if exe doesn't work Run
-One command starts the backend and the app, and stops the backend when you close the window.
-make sure you are in the right folder for run.py before running the next cmd 'cd \CP317_project\CP317B-Project-Group_2'
+### Run from source
 ```bash
-.venv/bin/python.exe run.py
+.venv/bin/python run.py
 ```
-Windows: `.venv\Scripts\python run.py`. If it cannot find Java, set `JAVA_HOME` to your JDK 25 folder. Errors are in `backend.log`.
+Windows: `.\.venv\Scripts\python.exe run.py`. If it cannot find Java, set `JAVA_HOME` to your JDK 25 or newer folder. Source-run errors are in `backend.log`.
+
+### Build the Windows bundle
+From the project root, with `JAVA_HOME` set to a JDK 25 or newer:
+```powershell
+cd .\cp317-backend
+.\mvnw.cmd clean package -DskipTests
+cd ..
+jlink --module-path "$env:JAVA_HOME\jmods" --add-modules ALL-MODULE-PATH --strip-debug --no-header-files --no-man-pages --compress=2 --output .\cp317-backend\jre27
+.\.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm .\PorchLight.spec
+```
+Run the `jlink` command once. Reuse the existing runtime on later builds; if changing JDK versions, remove the generated `cp317-backend\jre27` folder before running `jlink` again. The resulting app is in `dist\PorchLight`; share the entire folder, not only the EXE.
 
 ### Or make it a Mac app
 ```bash
