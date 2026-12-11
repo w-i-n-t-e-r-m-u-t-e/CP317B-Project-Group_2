@@ -19,7 +19,10 @@ py -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 ```
 ## Run
-On Windows, double-click `dist\PorchLight\PorchLight.exe`. Copy the entire `dist\PorchLight` folder when moving or sharing the app; it contains the bundled backend and Java runtime. The packaged app stores its database and backend log under `%LOCALAPPDATA%\PorchLight`.
+On Windows, double-click `dist\PorchLight\PorchLight.exe`. 
+One the first start up it will say windows portated your pc click on more info then click run anyway to run the application.
+
+Copy the entire `dist\PorchLight` folder when moving or sharing the app; it contains the bundled backend and Java runtime. The packaged app stores its database and backend log under `%LOCALAPPDATA%\PorchLight`.
 
 ### Run from source
 ```bash
